@@ -1,0 +1,25 @@
+{
+  "name": "anything-migration-kit",
+  "version": "1.0.0",
+  "description": "Zero-dependency CLI toolkit to audit Anything / Create.xyz exported apps and scaffold Vercel/Cloudflare Pages + Supabase migrations.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "anything-migrate": "./bin/anything-migrate.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "anything",
+    "create-xyz",
+    "migration",
+    "vercel",
+    "supabase",
+    "cloudflare-pages",
+    "nextjs"
+  ],
+  "license": "MIT"
+}
