@@ -78,25 +78,25 @@ export function scoreAudit(scan) {
     rating = 'Simple';
     estimatedHours = { min: 2, max: 4, label: '2–4h' };
     recommendedTier = {
-      name: 'Basic',
-      priceUsd: 149,
-      label: 'Basic ($149)',
+      name: 'Basic Audit',
+      priceUsd: 25,
+      label: 'Basic Audit ($25)',
     };
   } else if (score < 75) {
     rating = 'Medium';
     estimatedHours = { min: 6, max: 12, label: '6–12h' };
     recommendedTier = {
       name: 'Standard',
-      priceUsd: 299,
-      label: 'Standard ($299)',
+      priceUsd: 95,
+      label: 'Standard ($95)',
     };
   } else {
     rating = 'Complex';
     estimatedHours = { min: 14, max: 24, label: '14–24h' };
     recommendedTier = {
       name: 'Full-Stack Pro',
-      priceUsd: 499,
-      label: 'Full-Stack Pro ($499)',
+      priceUsd: 245,
+      label: 'Full-Stack Pro ($245)',
     };
   }
 

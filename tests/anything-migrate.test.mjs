@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -64,7 +65,7 @@ test('audit on sample-anything-app detects stack, routes, tables, all 5 coupling
     assert.equal(humanRes.status, 0, humanRes.stderr);
     assert.match(humanRes.stdout, /Next\.js \(App Router\)/);
     assert.match(humanRes.stdout, /Complex/);
-    assert.match(humanRes.stdout, /\$499/);
+    assert.match(humanRes.stdout, /\$245/);
 
     const jsonRes = runCliProc(['audit', SAMPLE_APP_DIR, '--out', outDir, '--json']);
     assert.equal(jsonRes.status, 0, jsonRes.stderr);
@@ -94,7 +95,7 @@ test('audit on sample-anything-app detects stack, routes, tables, all 5 coupling
     }
 
     assert.equal(parsed.complexity.rating, 'Complex');
-    assert.equal(parsed.complexity.recommendedTier.priceUsd, 499);
+    assert.equal(parsed.complexity.recommendedTier.priceUsd, 245);
     assert.equal(parsed.complexity.estimatedHours.label, '14–24h');
 
     const reportPath = path.join(outDir, 'MIGRATION_AUDIT_REPORT.md');
@@ -112,7 +113,7 @@ test('audit on sample-anything-app detects stack, routes, tables, all 5 coupling
   }
 });
 
-test('complexity scorer calibrates Simple ($149) and Medium ($299) fixtures accurately', () => {
+test('complexity scorer calibrates Simple ($25) and Medium ($95) fixtures accurately', () => {
   const simpleDir = makeTempDir('amk-simple-');
   const simpleOut = makeTempDir('amk-simple-out-');
   const medDir = makeTempDir('amk-med-');
@@ -140,7 +141,7 @@ test('complexity scorer calibrates Simple ($149) and Medium ($299) fixtures accu
     const simpleAudit = JSON.parse(simpleRes.stdout);
     assert.equal(simpleAudit.primaryFramework, 'Vite + React');
     assert.equal(simpleAudit.complexity.rating, 'Simple');
-    assert.equal(simpleAudit.complexity.recommendedTier.priceUsd, 149);
+    assert.equal(simpleAudit.complexity.recommendedTier.priceUsd, 25);
 
     // Moderate Next.js app with Auth + DB table + 1 API route -> Medium ($299)
     fs.writeFileSync(
@@ -169,7 +170,7 @@ test('complexity scorer calibrates Simple ($149) and Medium ($299) fixtures accu
     assert.equal(medRes.status, 0, medRes.stderr);
     const medAudit = JSON.parse(medRes.stdout);
     assert.equal(medAudit.complexity.rating, 'Medium');
-    assert.equal(medAudit.complexity.recommendedTier.priceUsd, 299);
+    assert.equal(medAudit.complexity.recommendedTier.priceUsd, 95);
   } finally {
     fs.rmSync(simpleDir, { recursive: true, force: true });
     fs.rmSync(simpleOut, { recursive: true, force: true });
@@ -252,5 +253,139 @@ test('scaffold generates complete Vercel + Supabase + Cloudflare Pages deploymen
     fs.rmSync(scaffoldDir, { recursive: true, force: true });
     fs.rmSync(viteDir, { recursive: true, force: true });
     fs.rmSync(viteScaffoldDir, { recursive: true, force: true });
+  }
+});
+
+function buildTestZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const item of entries) {
+    const nameBuf = Buffer.from(item.name, 'utf8');
+    const rawBuf = Buffer.from(item.content, 'utf8');
+    const method = item.deflate ? 8 : 0;
+    const payload = item.deflate ? zlib.deflateRawSync(rawBuf) : rawBuf;
+
+    const loc = Buffer.alloc(30);
+    loc.writeUInt32LE(0x04034b50, 0);
+    loc.writeUInt16LE(20, 4);
+    loc.writeUInt16LE(method, 8);
+    loc.writeUInt32LE(payload.length, 18);
+    loc.writeUInt32LE(rawBuf.length, 22);
+    loc.writeUInt16LE(nameBuf.length, 26);
+    localParts.push(loc, nameBuf, payload);
+
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0);
+    cen.writeUInt16LE(20, 4);
+    cen.writeUInt16LE(20, 6);
+    cen.writeUInt16LE(method, 10);
+    cen.writeUInt32LE(payload.length, 20);
+    cen.writeUInt32LE(rawBuf.length, 24);
+    cen.writeUInt16LE(nameBuf.length, 28);
+    cen.writeUInt32LE(offset, 42);
+    centralParts.push(cen, nameBuf);
+
+    offset += loc.length + nameBuf.length + payload.length;
+  }
+
+  const cdBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+test('browser ZIP reader unpacks Deflate archives, strips wrapper folder & __MACOSX, and audits cleanly', async () => {
+  const { readZipArchive } = await import('../web/zip-reader.mjs');
+  const { analyzeVirtualProject } = await import('../src/core.mjs');
+  const { scoreAudit } = await import('../src/scorer.mjs');
+
+  const zipBuf = buildTestZip([
+    { name: '__MACOSX/._package.json', content: 'junk', deflate: false },
+    {
+      name: 'my-export/package.json',
+      content: JSON.stringify({ name: 'zipped-demo', dependencies: { next: '15.0.0', react: '^19.0.0' } }),
+      deflate: true,
+    },
+    {
+      name: 'my-export/src/app/page.tsx',
+      content: "import { useUser } from '@/utilities/runtime-helpers';\nexport default function Home() { return <div />; }\n",
+      deflate: true,
+    },
+    {
+      name: 'my-export/src/app/api/chat/route.ts',
+      content: "export async function POST() { return fetch('/integrations/chat-gpt/conversationgpt4'); }\n",
+      deflate: false,
+    },
+    {
+      name: 'my-export/public/logo.png',
+      content: 'binary-placeholder',
+      deflate: false,
+    },
+  ]);
+
+  const files = await readZipArchive(zipBuf);
+  const relPaths = files.map((f) => f.relPath);
+  assert.ok(relPaths.includes('package.json'), 'Expected single top-level wrapper folder to be stripped');
+  assert.ok(!relPaths.some((p) => p.includes('__MACOSX')), 'Expected __MACOSX noise to be filtered out');
+
+  const scan = analyzeVirtualProject({ projectName: 'zipped-demo', files });
+  const audit = scoreAudit(scan);
+  assert.equal(audit.primaryFramework, 'Next.js (App Router)');
+  assert.deepEqual(audit.apiRoutes, ['/api/chat']);
+  assert.ok(audit.activeCategories.includes('sdk'));
+  assert.ok(audit.activeCategories.includes('auth'));
+  assert.ok(audit.activeCategories.includes('llm'));
+});
+
+test('browser sample-data matches sample-anything-app audit parity and _site Pages bundle imports cleanly', async () => {
+  const { SAMPLE_PROJECT_FILES, SAMPLE_PROJECT_NAME } = await import('../web/sample-data.mjs');
+  const { analyzeVirtualProject } = await import('../src/core.mjs');
+  const { scoreAudit } = await import('../src/scorer.mjs');
+  const { renderAuditMarkdown } = await import('../src/report.mjs');
+
+  const scan = analyzeVirtualProject({
+    projectName: SAMPLE_PROJECT_NAME,
+    targetDir: `${SAMPLE_PROJECT_NAME} (browser-local)`,
+    files: SAMPLE_PROJECT_FILES,
+  });
+  const audit = scoreAudit(scan);
+
+  assert.deepEqual(audit.pageRoutes, ['/', '/dashboard']);
+  assert.deepEqual(audit.apiRoutes, ['/api/ai-summary', '/api/projects', '/api/upload']);
+  assert.deepEqual(
+    audit.tables.map((t) => t.tableName).sort(),
+    ['activity_logs', 'projects', 'upload_assets', 'users']
+  );
+  assert.deepEqual(audit.activeCategories, ['sdk', 'auth', 'database', 'llm', 'storage']);
+  assert.equal(audit.complexity.rating, 'Complex');
+  assert.equal(audit.complexity.recommendedTier.priceUsd, 245);
+  const md = renderAuditMarkdown(audit);
+  assert.match(md, /Full-Stack Pro \(\$245\)/);
+
+  // Verify Pages workflow relative import rewrite compiles cleanly
+  const siteDir = makeTempDir('amk-site-');
+  try {
+    fs.mkdirSync(path.join(siteDir, 'src'), { recursive: true });
+    for (const f of ['index.html', 'styles.css', 'app.mjs', 'zip-reader.mjs', 'sample-data.mjs']) {
+      fs.copyFileSync(path.join(ROOT_DIR, 'web', f), path.join(siteDir, f));
+    }
+    for (const f of ['core.mjs', 'scorer.mjs', 'report.mjs']) {
+      fs.copyFileSync(path.join(ROOT_DIR, 'src', f), path.join(siteDir, 'src', f));
+    }
+    for (const f of ['app.mjs', 'zip-reader.mjs']) {
+      const p = path.join(siteDir, f);
+      fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replaceAll("'../src/", "'./src/"), 'utf8');
+    }
+    const zipReaderSite = await import(path.join(siteDir, 'zip-reader.mjs'));
+    assert.equal(typeof zipReaderSite.readZipArchive, 'function');
+  } finally {
+    fs.rmSync(siteDir, { recursive: true, force: true });
   }
 });

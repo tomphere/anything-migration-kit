@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Anything / Create.xyz Migration Auditor — 100% Local Browser Tool</title>
+    <meta
+      name="description"
+      content="Drop your exported Anything (Create.xyz) ZIP or folder to detect broken /_create auth, upload, SQL, and /integrations AI couplings locally in 30 seconds."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="urgency-bar">
+      <span class="urgency-pill">URGENT TIMELINE</span>
+      <span>Anything / Create.xyz: <strong>Dec 11 Editor Freeze</strong> &bull; <strong>Jan 4 Hosting Shutdown</strong></span>
+    </div>
+
+    <main class="container">
+      <header class="hero">
+        <div class="privacy-badge">
+          <span class="dot"></span>
+          100% Runs Locally in Your Browser &mdash; Your Code &amp; Secrets Never Leave Your Device
+        </div>
+        <h1>Anything / Create.xyz Migration Auditor</h1>
+        <p class="subtitle">
+          Exported your app ZIP before shutdown? Drop it here (no Node.js or terminal needed) to see every hidden
+          <code>/_create</code>, <code>/integrations</code>, database, and storage coupling that breaks on Vercel or
+          Cloudflare Pages + Supabase.
+        </p>
+
+        <div id="dropzone" class="dropzone" tabindex="0" role="region" aria-label="Drop exported project ZIP or folder">
+          <div class="dropzone-icon" aria-hidden="true">{ }</div>
+          <h2>Drop Your Exported <code>.zip</code> Here</h2>
+          <p class="dropzone-hint">Supports Anything / Create.xyz code ZIPs or unzipped project folders</p>
+          <div class="input-actions">
+            <label class="btn btn-primary" for="zip-input">
+              Choose <code>.zip</code> File
+            </label>
+            <input id="zip-input" type="file" accept=".zip,application/zip" hidden />
+
+            <label class="btn btn-secondary" for="folder-input">
+              Select Export Folder
+            </label>
+            <input id="folder-input" type="file" webkitdirectory directory multiple hidden />
+
+            <button id="sample-btn" type="button" class="btn btn-accent">
+              Load Sample Anything Export
+            </button>
+          </div>
+        </div>
+
+        <div id="status-banner" class="banner hidden" role="status"></div>
+        <div id="error-banner" class="banner banner-error hidden" role="alert">
+          <div id="error-message"></div>
+          <div class="error-actions">
+            <button id="error-sample-btn" type="button" class="btn btn-sm btn-secondary">Try Sample Export</button>
+            <label class="btn btn-sm btn-secondary" for="folder-input">Use Folder Picker Instead</label>
+          </div>
+        </div>
+      </header>
+
+      <section id="results" class="results hidden" aria-live="polite">
+        <div class="results-header">
+          <div>
+            <span class="eyebrow">LOCAL AUDIT COMPLETE</span>
+            <h2 id="res-project-name">project-name</h2>
+            <p id="res-stack-line" class="muted"></p>
+          </div>
+          <div class="header-actions">
+            <button id="download-report-btn" type="button" class="btn btn-primary">
+              Download <code>MIGRATION_AUDIT_REPORT.md</code>
+            </button>
+            <button id="copy-quote-btn" type="button" class="btn btn-secondary">
+              Copy Quote Summary
+            </button>
+          </div>
+        </div>
+
+        <div class="summary-grid">
+          <div class="card card-complexity">
+            <div class="card-label">Complexity &amp; Effort</div>
+            <div class="complexity-row">
+              <span id="res-rating" class="badge">Complex</span>
+              <span id="res-score" class="score-text">Score: 0</span>
+            </div>
+            <div id="res-hours" class="big-stat">14&ndash;24h</div>
+            <div id="res-tier-pill" class="tier-match">Recommended: Full-Stack Pro ($245)</div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Detected Structure</div>
+            <div class="mini-stats">
+              <div><strong id="res-files-count">0</strong><span>Files scanned</span></div>
+              <div><strong id="res-routes-count">0</strong><span>Page routes</span></div>
+              <div><strong id="res-api-count">0</strong><span>API routes</span></div>
+              <div><strong id="res-tables-count">0</strong><span>DB tables</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Couplings Found</div>
+            <div id="res-couplings-total" class="big-stat">0 hits</div>
+            <p id="res-coupled-files-line" class="muted"></p>
+          </div>
+        </div>
+
+        <div class="card founder-card">
+          <h3>Plain-English Founder Summary (What Breaks After Jan 4)</h3>
+          <ul id="res-founder-list" class="founder-list"></ul>
+        </div>
+
+        <section class="section-block">
+          <h3>5-Layer Platform Coupling Breakdown</h3>
+          <div id="res-categories" class="categories-grid"></div>
+        </section>
+
+        <section class="section-block two-col">
+          <div class="card">
+            <h3>Routes &amp; Database Inventory</h3>
+            <div class="inventory-group">
+              <h4>Page Routes</h4>
+              <div id="res-page-routes" class="pill-list"></div>
+            </div>
+            <div class="inventory-group">
+              <h4>API Routes</h4>
+              <div id="res-api-routes" class="pill-list"></div>
+            </div>
+            <div class="inventory-group">
+              <h4>Database Tables / Models</h4>
+              <div id="res-tables" class="pill-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Environment Variables (<span id="res-env-count">0</span>)</h3>
+            <p class="muted small">Variable names only &mdash; values are never read or transmitted.</p>
+            <div id="res-env-vars" class="env-list"></div>
+          </div>
+        </section>
+
+        <section class="section-block card">
+          <div class="checklist-header">
+            <h3>File-by-File Refactoring Checklist</h3>
+            <div id="category-filters" class="filter-pills"></div>
+          </div>
+          <div id="res-checklist" class="checklist"></div>
+        </section>
+
+        <section class="section-block rescue-cta">
+          <div class="rescue-head">
+            <div>
+              <span class="eyebrow">TURNKEY 24H MIGRATION SERVICE</span>
+              <h3>Don&rsquo;t Want to Refactor It Yourself Before Jan 4?</h3>
+              <p class="muted">
+                Send your ZIP in Fiverr chat for a fast human walkthrough and clean deployment into
+                <strong>your own GitHub, Vercel / Cloudflare Pages &amp; Supabase</strong> accounts.
+              </p>
+            </div>
+            <a
+              class="btn btn-cta"
+              href="https://www.fiverr.com/blueoceanstarx"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Get Help on Fiverr (@blueoceanstarx) &rarr;
+            </a>
+          </div>
+
+          <div id="pricing-grid" class="pricing-grid">
+            <article class="tier-card" data-tier="Simple">
+              <div class="tier-top">
+                <span class="tier-name">Basic Audit</span>
+                <span class="tier-badge hidden">Recommended</span>
+              </div>
+              <div class="tier-price">$25 <span>/ 1 day</span></div>
+              <p>Full code &amp; DB audit report, coupling list, SQL/env checklist &amp; step-by-step migration roadmap.</p>
+              <a class="btn btn-secondary btn-full" href="https://www.fiverr.com/blueoceanstarx" target="_blank" rel="noopener noreferrer">
+                Start with $25 Audit
+              </a>
+            </article>
+
+            <article class="tier-card" data-tier="Medium">
+              <div class="tier-top">
+                <span class="tier-name">Standard</span>
+                <span class="tier-badge hidden">Recommended</span>
+              </div>
+              <div class="tier-price">$95 <span>/ 2 days</span></div>
+              <p>Clean Vercel/Cloudflare deploy, Supabase Postgres schema/data import, Auth wiring &amp; /api/health.</p>
+              <a class="btn btn-secondary btn-full" href="https://www.fiverr.com/blueoceanstarx" target="_blank" rel="noopener noreferrer">
+                Book $95 Standard
+              </a>
+            </article>
+
+            <article class="tier-card" data-tier="Complex">
+              <div class="tier-top">
+                <span class="tier-name">Full-Stack Pro</span>
+                <span class="tier-badge hidden">Recommended</span>
+              </div>
+              <div class="tier-price">$245 <span>/ 3 days</span></div>
+              <p>Full Auth, Postgres + RLS, Storage/CDN mirror, /integrations AI SDK refactor &amp; 24h DNS cutover.</p>
+              <a class="btn btn-primary btn-full" href="https://www.fiverr.com/blueoceanstarx" target="_blank" rel="noopener noreferrer">
+                Book $245 Full-Stack Pro
+              </a>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <footer class="footer">
+        <p>
+          Open-source MIT CLI &amp; Browser Auditor &bull;
+          <a href="https://github.com/tomphere/anything-migration-kit" target="_blank" rel="noopener noreferrer">
+            GitHub: tomphere/anything-migration-kit
+          </a>
+          &bull;
+          <a href="https://www.fiverr.com/blueoceanstarx" target="_blank" rel="noopener noreferrer">
+            24h Rescue Service on Fiverr
+          </a>
+        </p>
+      </footer>
+    </main>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
